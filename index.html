@@ -200,7 +200,7 @@ function cekNpsn() {
   const n = $('npsn').value.trim();
   const s = petaSekolah[n];
   if (s) {
-    $('kecamatan').value = s[1]; $('jenjang').value = s[2]; $('namaSekolah').value = s[3];
+    $('kecamatan').value = namaKec(s[1]); $('jenjang').value = s[2]; $('namaSekolah').value = s[3];
     $('pesanNpsn').textContent = 'Sekolah ditemukan: ' + s[3];
     return s;
   }
@@ -447,7 +447,7 @@ window.terimaDaftar = function (res) {
   let h = '<p>Total: <b>' + daftar.length + ' sekolah</b> sudah mengirim data.</p>';
   Object.keys(grup).sort().forEach(kec => {
     const arr = grup[kec].slice().sort((a, b) => a.nama.localeCompare(b.nama));
-    h += '<h3 class="kec-title">' + kec + ' (' + arr.length + ' sekolah)</h3><ul class="daftar-sekolah">' +
+    h += '<h3 class="kec-title">' + namaKec(kec) + ' (' + arr.length + ' sekolah)</h3><ul class="daftar-sekolah">' +
       arr.map(s => '<li>' + s.npsn + ' — ' + s.nama + '</li>').join('') + '</ul>';
   });
   kotak.innerHTML = h;
@@ -456,6 +456,7 @@ window.terimaDaftar = function (res) {
 
 // ===== STATISTIK PERSENTASE PER KECAMATAN =====
 function kecBaru(k) { return { 'KEC. SINEMBAH TNJNG MUDA HULU': 'KEC. STM HULU', 'KEC. KUTAIIMBARU': 'KEC. KUTALIMBARU' }[k] || k; }
+function namaKec(k) { return String(k || '').replace(/^KEC\.\s*/i, ''); }
 
 function tampilkanStatistik(daftar) {
   const wadah = $('statistikKecamatan');
@@ -479,7 +480,7 @@ function tampilkanStatistik(daftar) {
   }
   let html = baris('SEMUA KECAMATAN', totalMasuk, DB_SEKOLAH.length, true);
   Object.keys(totalDb).sort((a, b) => a.localeCompare(b)).forEach(kec => {
-    html += baris(kec, masuk[kec] || 0, totalDb[kec], false);
+    html += baris(namaKec(kec), masuk[kec] || 0, totalDb[kec], false);
   });
   wadah.innerHTML = html;
 }
