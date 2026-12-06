@@ -692,29 +692,51 @@ function namaKec(k) { return String(k || '').replace(/^KEC\.\s*/i, ''); }
 function tampilkanStatistik(daftar) {
   const wadah = $('statistikKecamatan');
   const totalDb = {};
-  DB_SEKOLAH.forEach(s => { totalDb[s[1]] = (totalDb[s[1]] || 0) + 1; });
-  const masuk = {};
-  let totalMasuk = 0;
-  (daftar || []).forEach(s => {
-    if (!petaSekolah[s.npsn]) return; // hanya sekolah dalam database yang dihitung
-    masuk[kecBaru(s.kecamatan)] = (masuk[kecBaru(s.kecamatan)] || 0) + 1;
-    totalMasuk++;
+  DB_SEKOLAH.forEach(s => {
+    const k = s[1];
+    if (!totalDb[k]) totalDb[k] = { Negeri: 0, Swasta: 0 };
+    totalDb[k][s[4] === 'Swasta' ? 'Swasta' : 'Negeri']++;
   });
-  function baris(label, m, total, tebal) {
-    const persen = total > 0 ? Math.round(m / total * 1000) / 10 : 0;
+  const masuk = {};
+  let totalMasuk = 0, masukNegeri = 0, masukSwasta = 0;
+  (daftar || []).forEach(s => {
+    const dbS = petaSekolah[s.npsn];
+    if (!dbS) return; // hanya sekolah dalam database yang dihitung
+    const k = kecBaru(s.kecamatan);
+    const st = dbS[4] === 'Swasta' ? 'Swasta' : 'Negeri';
+    if (!masuk[k]) masuk[k] = { Negeri: 0, Swasta: 0 };
+    masuk[k][st]++;
+    totalMasuk++;
+    if (st === 'Negeri') masukNegeri++; else masukSwasta++;
+  });
+  function persen(m, total) { return total > 0 ? Math.round(m / total * 1000) / 10 : 0; }
+  function baris(label, m, total, tebal, sub) {
+    const p = persen(m, total);
     const gaya = tebal ? 'font-weight:700;' : '';
-    return '<div style="margin:10px 0;">' +
-      '<div style="display:flex;justify-content:space-between;gap:8px;' + gaya + '">' +
-      '<span>' + label + '</span><span>' + m + ' dari ' + total + ' (' + String(persen).replace('.', ',') + '%)</span></div>' +
-      '<div style="background:#e5e7eb;border-radius:999px;height:12px;overflow:hidden;margin-top:4px;">' +
-      '<div style="background:#16a34a;height:100%;width:' + Math.min(100, persen) + '%;"></div></div></div>';
+    const pinggir = sub ? 'margin:6px 0 6px 18px;' : 'margin:10px 0;';
+    const tinggi = sub ? '8px' : '12px';
+    const warnaLabel = sub ? 'color:#4b5563;' : '';
+    return '<div style="' + pinggir + '">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;' + gaya + warnaLabel + '">' +
+      '<span>' + label + '</span><span>' + m + ' dari ' + total + ' (' + String(p).replace('.', ',') + '%)</span></div>' +
+      '<div style="background:#e5e7eb;border-radius:999px;height:' + tinggi + ';overflow:hidden;margin-top:4px;">' +
+      '<div style="background:#16a34a;height:100%;width:' + Math.min(100, p) + '%;"></div></div></div>';
   }
-  let html = baris('SEMUA KECAMATAN', totalMasuk, DB_SEKOLAH.length, true);
+  function grupKecamatan(label, msk, tot, tebal) {
+    let h = baris(label, msk.Negeri + msk.Swasta, tot.Negeri + tot.Swasta, tebal, false);
+    h += baris('Negeri', msk.Negeri, tot.Negeri, false, true);
+    h += baris('Swasta', msk.Swasta, tot.Swasta, false, true);
+    return h;
+  }
+  const totSemua = { Negeri: 0, Swasta: 0 };
+  Object.keys(totalDb).forEach(k => { totSemua.Negeri += totalDb[k].Negeri; totSemua.Swasta += totalDb[k].Swasta; });
+  let html = grupKecamatan('SEMUA KECAMATAN', { Negeri: masukNegeri, Swasta: masukSwasta }, totSemua, true);
   Object.keys(totalDb).sort((a, b) => a.localeCompare(b)).forEach(kec => {
-    html += baris(namaKec(kec), masuk[kec] || 0, totalDb[kec], false);
+    html += grupKecamatan(namaKec(kec), masuk[kec] || { Negeri: 0, Swasta: 0 }, totalDb[kec], false);
   });
   wadah.innerHTML = html;
 }
+
 function muatDaftarTerkirim() {
   if (!SCRIPT_URL || SCRIPT_URL.indexOf('GANTI_DENGAN') >= 0) {
     $('daftarTerkirim').innerHTML = '<p>Daftar akan tampil setelah aplikasi terhubung ke dinas.</p>';
