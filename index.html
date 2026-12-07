@@ -460,8 +460,30 @@ $('btnBuat').addEventListener('click', () => {
   let total = 0;
   const rencana = [];
   for (const sec of sections) {
+    // Cek urutan tahap: unggahan dan saldo harus lengkap SEBELUM jumlah nomor BKU.
+    const label = sec.getAttribute('data-tahap');
+    const rk = sec.querySelector('.f-rk'), bku = sec.querySelector('.f-bku');
+    const akhir = sec.querySelector('.f-saldo-akhir'), awalT2 = sec.querySelector('.f-saldo-awal-t2');
+    const langkah = [];
+    if (awalT2) langkah.push([!!awalT2.value.trim(), 'Isi Saldo Akhir pada BKU Tahap 1', awalT2]);
+    langkah.push([!!(rk && rk.files && rk.files[0]), 'Upload Rekening Koran ' + label, rk]);
+    langkah.push([!!(bku && bku.files && bku.files[0]), 'Upload BKU ' + label + ' dari BOS Mesra Bertuah', bku]);
+    langkah.push([!!(akhir && akhir.value.trim()), 'Isi Saldo Akhir pada BKU ' + label, akhir]);
+    for (const lk of langkah) {
+      if (!lk[0]) {
+        $('pesan').textContent = 'Urutan pengisian: lengkapi dulu — ' + lk[1] + '.';
+        tampilNotif('Urutan Pengisian',
+          'Formulir nomor BKU dibuat setelah tahap ini lengkap <b>sesuai urutan</b>. Langkah yang terlewat: <b>' + lk[1] + '</b>. Lengkapi langkah itu dulu, baru klik Buat Formulir.',
+          lk[2], '#d97706');
+        return;
+      }
+    }
     const j = Number(sec.querySelector('.f-jumlah').value) || 0;
-    if (j < 1) { $('pesan').textContent = 'Isi jumlah nomor BKU untuk ' + sec.getAttribute('data-tahap') + ' (minimal 1).'; return; }
+    if (j < 1) {
+      $('pesan').textContent = 'Isi jumlah nomor BKU untuk ' + label + ' (minimal 1).';
+      tampilNotif('Urutan Pengisian', 'Langkah terakhir tahap ini: isi dulu <b>Jumlah Nomor BKU — ' + label + '</b> (minimal 1), lalu klik Buat Formulir.', sec.querySelector('.f-jumlah'), '#d97706');
+      return;
+    }
     total += j;
     rencana.push([sec, j]);
   }
@@ -582,7 +604,7 @@ async function fileKeJpegBytes(file) {
 }
 // Gabungkan semua file dokumen milik satu nomor BKU menjadi satu file PDF.
 // PDF asal: halamannya disalin. Gambar (JPG/PNG/dll): satu halaman per gambar.
-async function gabungDokumenKePdf(fileList, nomor) {
+async function gabungDokumenKePdf(fileList, nomor, namaSekolah) {
   if (!window.PDFLib) throw new Error('Pustaka PDF belum termuat. Periksa jaringan internet, lalu muat ulang halaman ini.');
   const PDFDocument = PDFLib.PDFDocument, PageSizes = PDFLib.PageSizes,
     StandardFonts = PDFLib.StandardFonts, rgb = PDFLib.rgb;
@@ -622,20 +644,76 @@ async function gabungDokumenKePdf(fileList, nomor) {
     }
   }
   const pdfBytes = await out.save();
-  const namaFile = String(nomor || 'BKU').replace(/[\\\/:*?"<>|]/g, '-').trim() + '_Dokumen_Gabungan.pdf';
+  const bersih = s => String(s || '').replace(/[\\\/:*?"<>|]/g, '-').trim();
+  const namaFile = bersih(nomor || 'BKU') + (namaSekolah ? '_' + bersih(namaSekolah) : '') + '.pdf';
   return { fileName: namaFile, fileBase64: bytesKeBase64(pdfBytes),
     file: new File([pdfBytes], namaFile, { type: 'application/pdf' }) };
+}
+
+// ===== KOTAK NOTIFIKASI (urutan pengisian & alasan gagal simpan) =====
+function pastikanKotakNotif() {
+  if (document.getElementById('kotakNotif')) return;
+  const gaya = document.createElement('style');
+  gaya.textContent = '#kotakNotif{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px}' +
+    '#kotakNotif .kartu{background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.3)}' +
+    '#kotakNotif .kepala{padding:14px 18px;font-weight:700;color:#fff;border-radius:14px 14px 0 0}' +
+    '#kotakNotif .isi{padding:16px 18px;line-height:1.55}' +
+    '#kotakNotif ul{margin:8px 0 0 18px;padding:0}' +
+    '#kotakNotif li{margin:6px 0}' +
+    '#kotakNotif .tutup{margin:0 18px 18px;width:calc(100% - 36px);padding:12px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer}';
+  document.head.appendChild(gaya);
+  const lapis = document.createElement('div');
+  lapis.id = 'kotakNotif';
+  lapis.innerHTML = '<div class="kartu"><div class="kepala" id="notifJudul"></div><div class="isi" id="notifIsi"></div><button type="button" class="tutup" id="notifTutup">Saya Mengerti</button></div>';
+  document.body.appendChild(lapis);
+  lapis.querySelector('#notifTutup').addEventListener('click', () => {
+    lapis.style.display = 'none';
+    if (lapis._fokus) {
+      if (lapis._fokus.scrollIntoView) lapis._fokus.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      lapis._fokus.focus();
+    }
+  });
+}
+function tampilNotif(judul, isiHtml, elFokus, warna) {
+  pastikanKotakNotif();
+  const lapis = document.getElementById('kotakNotif');
+  const kepala = document.getElementById('notifJudul');
+  kepala.textContent = judul;
+  kepala.style.background = warna || '#b91c1c';
+  document.getElementById('notifIsi').innerHTML = isiHtml;
+  lapis._fokus = elFokus || null;
+  lapis.style.display = 'flex';
+}
+function rincianTidakSinkron(label, r) {
+  let s = '<b>' + label + ':</b> Saldo Awal ' + formatRp((r.mulai || 0) - (r.salur || 0)) +
+    ' + Nilai Salur ' + formatRp(r.salur) + ' − Total Belanja ' + formatRp(r.total) +
+    ' = Saldo Akhir Hasil Input <b>' + formatRp(r.akhir) + '</b>, sedangkan Saldo Akhir BKU yang diisi <b>' +
+    formatRp(r.saldoBKU || 0) + '</b> — selisih <b>' + formatRp(r.selisih || 0) + '</b>.';
+  if (r.perkiraan) s += ' Hitungan ini masih perkiraan karena Saldo Akhir pada BKU Tahap 1 belum diisi.';
+  return s;
 }
 
 // ===== KIRIM SEMUA FORMULIR =====
 $('btnKirim').addEventListener('click', async () => {
   const sekolah = cekNpsn();
-  if (!sekolah) { $('pesan').textContent = 'Belum lengkap: NPSN sekolah yang terdaftar.'; return; }
+  if (!sekolah) {
+    $('pesan').textContent = 'Belum lengkap: NPSN sekolah yang terdaftar.';
+    tampilNotif('Belum Bisa Disimpan', 'Pengisian dimulai dari <b>NPSN</b>. Isi dulu NPSN sekolah yang terdaftar sebagai penerima BOSP 2026.', $('npsn'));
+    return;
+  }
   const sumber = sumberDipilih();
-  if (!sumber) { $('pesan').textContent = 'Belum lengkap: pilih sumber dana (BOSP Reguler atau BOSP Kinerja).'; return; }
+  if (!sumber) {
+    $('pesan').textContent = 'Belum lengkap: pilih sumber dana (BOSP Reguler atau BOSP Kinerja).';
+    tampilNotif('Belum Bisa Disimpan', 'Setelah NPSN, langkah berikutnya adalah memilih <b>Sumber Dana</b> (BOSP Reguler atau BOSP Kinerja). Pilih dulu sumber dananya.', null, '#d97706');
+    return;
+  }
   const saldoAwal = sumber === 'Reguler' ? (Number(sekolah[9]) || 0) : 0;
   const sections = Array.from(document.querySelectorAll('.seksi-tahap'));
-  if (!sections.length) { $('pesan').textContent = 'Buat dulu formulirnya.'; return; }
+  if (!sections.length) {
+    $('pesan').textContent = 'Buat dulu formulirnya.';
+    tampilNotif('Belum Bisa Disimpan', 'Formulir nomor BKU belum dibuat. Ikuti urutan: pilih tahap, lengkapi unggahan tahap, isi jumlah nomor BKU, lalu klik <b>Buat Formulir</b>.', null, '#d97706');
+    return;
+  }
   const kurang = [];
   const grupData = [];
   let noGlobal = 0;
@@ -684,21 +762,26 @@ $('btnKirim').addEventListener('click', async () => {
       saldoAkhirBKU: angkaDari(inpAkhir), daftar: daftar });
   }
   if (kurang.length) {
-    $('pesan').textContent = 'Belum lengkap — ' + kurang.slice(0, 6).join('; ') + (kurang.length > 6 ? '; dan ' + (kurang.length - 6) + ' lainnya.' : '.');
+    $('pesan').textContent = 'Belum bisa disimpan — ' + kurang[0] + '.';
+    tampilNotif('Belum Bisa Disimpan',
+      'Pengisian harus mengikuti urutan dan saat ini belum lengkap, sehingga data <b>tidak berhasil disimpan</b>. Yang harus dilengkapi, menurut urutan pengisian:<ul>' +
+      kurang.slice(0, 8).map(a => '<li>' + a + '</li>').join('') + '</ul>' +
+      (kurang.length > 8 ? '<p>…dan ' + (kurang.length - 8) + ' hal lainnya. Lengkapi dari urutan paling atas dulu.</p>'
+        : '<p>Lengkapi mulai dari urutan paling atas, lalu klik Kirim lagi.</p>'));
     return;
   }
   // Sinkronisasi saldo: saldo awal + nilai salur - total belanja HARUS sama dengan saldo akhir BKU.
   const tidakSinkron = [];
   for (const sec of sections) {
     const r = hitungSeksi(sec);
-    if (r.selisih !== 0) {
-      tidakSinkron.push(sec.getAttribute('data-tahap') + ': saldo akhir hasil hitungan ' + formatRp(r.akhir) +
-        ' tidak sama dengan Saldo Akhir BKU ' + formatRp(r.saldoBKU || 0) + ' (selisih ' + formatRp(r.selisih || 0) + ')');
-    }
+    if (r.selisih !== 0 && r.selisih !== null) tidakSinkron.push(rincianTidakSinkron(sec.getAttribute('data-tahap'), r));
   }
   if (tidakSinkron.length) {
-    $('pesan').textContent = 'Data belum sinkron, belum bisa dikirim — ' + tidakSinkron.join('; ') +
-      '. Periksa kembali nilai belanja pada nomor BKU atau saldo akhir BKU-nya sampai selisihnya 0.';
+    $('pesan').textContent = 'Belum bisa disimpan — total belanja tidak sesuai dengan saldo akhir BKU.';
+    tampilNotif('Belum Bisa Disimpan — Saldo Belum Sesuai',
+      '<p>Total belanja tidak sesuai dengan saldo akhir BKU, sehingga data <b>tidak berhasil disimpan</b>. Rincian hitungannya:</p><ul>' +
+      tidakSinkron.map(x => '<li>' + x + '</li>').join('') + '</ul>' +
+      '<p><b>Yang harus diperiksa:</b> (1) nilai belanja pada setiap nomor BKU, dan (2) Saldo Akhir BKU yang diketik — harus persis sama dengan saldo akhir pada BKU Mesra Bertuah yang diunggah. Data hanya bisa disimpan bila selisihnya <b>Rp0</b>.</p>');
     return;
   }
   if (!confirm('Selesai pengisian? Pastikan semua nomor BKU untuk ' + sumber + ' sudah terisi lengkap. Data akan dikirim ke Dinas Pendidikan Kabupaten Deli Serdang dan nama sekolah Anda akan tercatat dalam daftar sekolah yang sudah mengirim data.')) return;
@@ -728,7 +811,7 @@ $('btnKirim').addEventListener('click', async () => {
       }
       const daftarBukti = [];
       for (const gb of urutan) {
-        const gab = await gabungDokumenKePdf(gb.fileList, gb.nomorBukti);
+        const gab = await gabungDokumenKePdf(gb.fileList, gb.nomorBukti, sekolah[3]);
         const pajakNyata = gb.pajak.filter(x => x !== '-');
         const bukti = { nomorBukti: gb.nomorBukti, tanggal: gb.tanggal.join('; '), tahap: g.label,
           kodeRekening: gb.kode.join('; '), kategori: gb.kategori.join('; '), jenisBelanja: gb.jenis.join('; '),
@@ -781,6 +864,22 @@ $('btnKirim').addEventListener('click', async () => {
   } finally {
     $('btnKirim').disabled = false;
     $('btnKirim').textContent = 'Selesai Pengisian — Kirim Data';
+  }
+});
+
+// Pengingat urutan di dalam blok BKU: Kode Rekening dipilih sebelum
+// Nomor Bukti / Tanggal Belanja terisi -> muncul notifikasi urutan.
+$('wadahBukti').addEventListener('change', e => {
+  if (!e.target.classList.contains('f-kode')) return;
+  const blok = e.target.closest('.blok-bukti');
+  if (!blok || blok.dataset.diingatkan) return;
+  const nomor = blok.querySelector('.f-nomor');
+  const tanggal = blok.querySelector('.f-tanggal');
+  if ((nomor && !nomor.value.trim()) || (tanggal && !tanggal.value)) {
+    blok.dataset.diingatkan = '1';
+    tampilNotif('Urutan Pengisian',
+      'Isi dulu <b>Nomor Bukti Belanja</b> dan <b>Tanggal Belanja</b> pada blok ini sebelum memilih Kode Rekening, agar pengisian berjalan sesuai urutan.',
+      (nomor && !nomor.value.trim()) ? nomor : tanggal, '#d97706');
   }
 });
 
