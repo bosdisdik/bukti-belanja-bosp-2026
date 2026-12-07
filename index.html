@@ -64,6 +64,7 @@
 .head-side.bosp img{height:auto;width:190px;max-width:36vw}
 @media (max-width:560px){.grid{grid-template-columns:1fr}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 </head>
 <body>
 <header>
@@ -269,15 +270,20 @@ function aturSumberUntukSekolah() {
   $('ketKinerja').textContent = bisaKinerja ? '' : '(sekolah ini tidak menerima BOSP Kinerja)';
 }
 
-function seksiHTML(label) {
+function seksiHTML(label, sendiri) {
   const s = sekolahAktif;
   const kunci = label === 'Kinerja' ? 'K' : (label === 'Tahap 1' ? 'T1' : 'T2');
   const salur = kunci === 'T1' ? s[6] : kunci === 'T2' ? s[7] : s[8];
   const namaTahap = label === 'Kinerja' ? 'BOSP Kinerja' : label;
   const catatanRekoran = kunci === 'T1' ? ' Cek rekening koran per 30 Juni.' : (kunci === 'T2' ? ' Cek rekening koran per 31 Desember.' : '');
+  const kolomAwalT2 = (sendiri && kunci === 'T2')
+    ? '<label>Saldo Akhir pada BKU Tahap 1 (Rp) *</label><input class="f-saldo-awal-t2" type="text" inputmode="numeric" placeholder="Contoh: 40.000.000">' +
+      '<div class="hint">Karena Tahap 1 diisi terpisah, saldo awal Tahap 2 adalah saldo akhir Tahap 1. Tulis persis saldo akhir yang tertera pada BKU Tahap 1 — cek rekening koran per 30 Juni.</div>'
+    : '';
   return '<div class="seksi-tahap" data-tahap="' + label + '" data-kunci="' + kunci + '" data-salur="' + salur + '" style="border:1.5px solid #16a34a;border-radius:10px;padding:14px;margin-top:16px;background:rgba(240,253,244,.5)">' +
     '<h2 style="margin-top:0;color:#166534">' + (label === 'Kinerja' ? 'BOSP KINERJA' : label.toUpperCase()) + '</h2>' +
     '<div class="hint">Nilai Salur ' + namaTahap + ': <b>' + formatRp(salur) + '</b> — dari data penyaluran BOSP 2026, terkunci.</div>' +
+    kolomAwalT2 +
     '<label>Upload Rekening Koran ' + namaTahap + ' *</label><input type="file" class="f-rk" accept="application/pdf,image/*">' +
     '<label>Upload BKU ' + namaTahap + ' dari BOS Mesra Bertuah *</label><input type="file" class="f-bku" accept="application/pdf,image/*">' +
     '<label>Saldo Akhir pada BKU ' + namaTahap + ' (Rp) *</label><input class="f-saldo-akhir" type="text" inputmode="numeric" placeholder="Contoh: 12.500.000">' +
@@ -316,7 +322,7 @@ function susunTahap() {
     const mode = modeDipilih();
     const daftar = mode === '1' ? ['Tahap 1'] : mode === '2' ? ['Tahap 2'] : mode === '12' ? ['Tahap 1', 'Tahap 2'] : [];
     $('wadahBukti').innerHTML = daftar.length
-      ? daftar.map(seksiHTML).join('')
+      ? daftar.map(l => seksiHTML(l, mode === '2')).join('')
       : '<div class="hint">Pilih dulu tahap yang akan diisi.</div>';
   } else {
     $('grupSaldo').style.display = 'none';
@@ -336,34 +342,45 @@ function totalNilaiSeksi(sec) {
 function saldoAwalVal() {
   return sumberDipilih() === 'Reguler' && sekolahAktif ? (Number(sekolahAktif[9]) || 0) : 0;
 }
-function hitungSaldo() {
-  if (!sekolahAktif) return;
+function hitungSeksi(sec) {
   const s = sekolahAktif;
-  document.querySelectorAll('.seksi-tahap').forEach(sec => {
-    const kunci = sec.getAttribute('data-kunci');
-    const salur = Number(sec.getAttribute('data-salur')) || 0;
-    let mulai, catatan = '';
-    if (kunci === 'T1') {
-      mulai = saldoAwalVal() + salur;
-    } else if (kunci === 'K') {
-      mulai = salur;
+  const kunci = sec.getAttribute('data-kunci');
+  const salur = Number(sec.getAttribute('data-salur')) || 0;
+  let mulai, perkiraan = false;
+  if (kunci === 'T1') {
+    mulai = saldoAwalVal() + salur;
+  } else if (kunci === 'K') {
+    mulai = salur;
+  } else {
+    const secT1 = document.querySelector('.seksi-tahap[data-kunci="T1"]');
+    if (secT1) {
+      mulai = saldoAwalVal() + s[6] - totalNilaiSeksi(secT1) + salur;
     } else {
-      const secT1 = document.querySelector('.seksi-tahap[data-kunci="T1"]');
-      if (secT1) {
-        mulai = hitungAkhir(saldoAwalVal() + s[6], [totalNilaiSeksi(secT1)]) + salur;
+      const inpAwal = sec.querySelector('.f-saldo-awal-t2');
+      if (inpAwal && inpAwal.value.trim() !== '') {
+        mulai = angkaDari(inpAwal) + salur;
       } else {
         mulai = saldoAwalVal() + s[6] + salur;
-        catatan = ' (perkiraan dari saldo awal + salur Tahap 1 + Tahap 2; dinas menghitung ulang dari seluruh data yang masuk)';
+        perkiraan = true;
       }
     }
-    const total = totalNilaiSeksi(sec);
-    const akhir = hitungAkhir(mulai, [total]);
-    const inpAkhir = sec.querySelector('.f-saldo-akhir');
-    const saldoBKU = inpAkhir && inpAkhir.value.trim() !== '' ? angkaDari(inpAkhir) : null;
-    let teks = 'Total belanja: ' + formatRp(total) + ' • Saldo akhir hasil input: ' + formatRp(akhir) + catatan;
-    if (saldoBKU !== null) {
-      const sel = akhir - saldoBKU;
-      teks += ' • Saldo akhir BKU: ' + formatRp(saldoBKU) + ' • Selisih: ' + formatRp(sel) + (sel === 0 ? ' (cocok)' : ' (belum cocok — periksa kembali isian BKU)');
+  }
+  const total = totalNilaiSeksi(sec);
+  const akhir = mulai - total;
+  const inpAkhir = sec.querySelector('.f-saldo-akhir');
+  const saldoBKU = inpAkhir && inpAkhir.value.trim() !== '' ? angkaDari(inpAkhir) : null;
+  return { kunci: kunci, salur: salur, mulai: mulai, total: total, akhir: akhir,
+    saldoBKU: saldoBKU, selisih: saldoBKU === null ? null : akhir - saldoBKU, perkiraan: perkiraan };
+}
+function hitungSaldo() {
+  if (!sekolahAktif) return;
+  document.querySelectorAll('.seksi-tahap').forEach(sec => {
+    const r = hitungSeksi(sec);
+    const catatan = r.perkiraan ? ' (perkiraan — isi dulu Saldo Akhir pada BKU Tahap 1 di atas agar hitungan Tahap 2 tersambung)' : '';
+    let teks = 'Total belanja: ' + formatRp(r.total) + ' • Saldo akhir hasil input: ' + formatRp(r.akhir) + catatan;
+    if (r.saldoBKU !== null) {
+      teks += ' • Saldo akhir BKU: ' + formatRp(r.saldoBKU) + ' • Selisih: ' + formatRp(r.selisih) +
+        (r.selisih === 0 ? ' (cocok — sinkron)' : ' (belum cocok — data belum bisa dikirim sebelum selisihnya 0)');
     }
     const ring = sec.querySelector('.ringkasan-tahap');
     if (ring) ring.textContent = teks;
@@ -482,7 +499,7 @@ $('wadahBukti').addEventListener('change', e => {
 
 // Format titik ribuan otomatis pada kolom nilai belanja dan saldo akhir BKU
 $('wadahBukti').addEventListener('input', e => {
-  if (e.target.classList.contains('f-nilai') || e.target.classList.contains('f-saldo-akhir')) {
+  if (e.target.classList.contains('f-nilai') || e.target.classList.contains('f-saldo-akhir') || e.target.classList.contains('f-saldo-awal-t2')) {
     const angka = e.target.value.replace(/\D/g, '');
     e.target.value = angka ? Number(angka).toLocaleString('id-ID') : '';
     hitungSaldo();
@@ -505,7 +522,7 @@ $('wadahBukti').addEventListener('change', e => {
   const wadah = blok.querySelector('.wadah-dok');
   const kat = KATEGORI[e.target.value];
   if (!kat) { wadah.innerHTML = ''; return; }
-  wadah.innerHTML = '<div class="hint" style="margin-top:10px">Dokumen wajib untuk ' + kat.kode + ' — ' + kat.nama + ' (' + kat.dokumen.length + ' dokumen, PDF / JPG / PNG — bisa juga langsung difoto dengan kamera HP):</div>' +
+  wadah.innerHTML = '<div class="hint" style="margin-top:10px">Dokumen wajib untuk ' + kat.kode + ' — ' + kat.nama + ' (' + kat.dokumen.length + ' dokumen, PDF / JPG / PNG — bisa juga langsung difoto dengan kamera HP; seluruh dokumen satu nomor BKU akan digabung otomatis menjadi satu file PDF):</div>' +
     kat.dokumen.map((d, i) => '<label>' + (i + 1) + '. ' + d + ' *</label>' +
       '<input type="file" class="fileDokumen" data-jenis="' + d + '" accept="application/pdf,image/*">').join('');
 });
@@ -543,6 +560,73 @@ function tampilkanRiwayat() {
     '</td></tr>').join('');
 }
 
+// ===== PENGGABUNGAN DOKUMEN PER NOMOR BKU MENJADI SATU PDF =====
+function kunciNomor(n) { return String(n || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
+function pushUnik(arr, v) { if (v && arr.indexOf(v) < 0) arr.push(v); }
+function bytesKeBase64(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+async function fileKeJpegBytes(file) {
+  const bmp = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = bmp.width; canvas.height = bmp.height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0);
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('Format gambar tidak dapat dibaca: ' + file.name);
+  return new Uint8Array(await blob.arrayBuffer());
+}
+// Gabungkan semua file dokumen milik satu nomor BKU menjadi satu file PDF.
+// PDF asal: halamannya disalin. Gambar (JPG/PNG/dll): satu halaman per gambar.
+async function gabungDokumenKePdf(fileList, nomor) {
+  if (!window.PDFLib) throw new Error('Pustaka PDF belum termuat. Periksa jaringan internet, lalu muat ulang halaman ini.');
+  const PDFDocument = PDFLib.PDFDocument, PageSizes = PDFLib.PageSizes,
+    StandardFonts = PDFLib.StandardFonts, rgb = PDFLib.rgb;
+  const out = await PDFDocument.create();
+  const font = await out.embedFont(StandardFonts.Helvetica);
+  for (const item of fileList) {
+    const f = item.file;
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const mime = (f.type || '').toLowerCase();
+    const nama = (f.name || '').toLowerCase();
+    if (mime === 'application/pdf' || nama.endsWith('.pdf')) {
+      let src;
+      try { src = await PDFDocument.load(buf, { ignoreEncryption: true }); }
+      catch (e) { throw new Error('File PDF tidak dapat dibaca: ' + f.name); }
+      const halaman = await out.copyPages(src, src.getPageIndices());
+      halaman.forEach(pg => out.addPage(pg));
+    } else if (mime.indexOf('image/') === 0 || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(nama)) {
+      let img;
+      try {
+        if (mime === 'image/png' || nama.endsWith('.png')) img = await out.embedPng(buf);
+        else if (mime === 'image/jpeg' || mime === 'image/jpg' || nama.endsWith('.jpg') || nama.endsWith('.jpeg')) img = await out.embedJpg(buf);
+        else img = await out.embedJpg(await fileKeJpegBytes(f));
+      } catch (e) {
+        img = await out.embedJpg(await fileKeJpegBytes(f));
+      }
+      const A4 = PageSizes.A4;
+      const ukuran = img.width > img.height ? [A4[1], A4[0]] : A4;
+      const page = out.addPage(ukuran);
+      const margin = 36, ruangLabel = 20;
+      const maksW = ukuran[0] - margin * 2, maksH = ukuran[1] - margin * 2 - ruangLabel;
+      const skala = Math.min(maksW / img.width, maksH / img.height);
+      const w = img.width * skala, h = img.height * skala;
+      page.drawText(String(item.jenis || 'Dokumen'), { x: margin, y: ukuran[1] - margin, size: 10, font: font, color: rgb(0.09, 0.4, 0.2) });
+      page.drawImage(img, { x: (ukuran[0] - w) / 2, y: margin, width: w, height: h });
+    } else {
+      throw new Error('Format file tidak didukung untuk digabung menjadi PDF: ' + f.name + '. Gunakan PDF, JPG, atau PNG.');
+    }
+  }
+  const pdfBytes = await out.save();
+  const namaFile = String(nomor || 'BKU').replace(/[\\\/:*?"<>|]/g, '-').trim() + '_Dokumen_Gabungan.pdf';
+  return { fileName: namaFile, fileBase64: bytesKeBase64(pdfBytes),
+    file: new File([pdfBytes], namaFile, { type: 'application/pdf' }) };
+}
+
 // ===== KIRIM SEMUA FORMULIR =====
 $('btnKirim').addEventListener('click', async () => {
   const sekolah = cekNpsn();
@@ -563,6 +647,8 @@ $('btnKirim').addEventListener('click', async () => {
     if (!bkuInp.files || !bkuInp.files[0]) kurang.push(label + ': BKU Mesra Bertuah belum diunggah');
     const inpAkhir = sec.querySelector('.f-saldo-akhir');
     if (!inpAkhir.value.trim()) kurang.push(label + ': saldo akhir BKU belum diisi');
+    const inpAwalT2 = sec.querySelector('.f-saldo-awal-t2');
+    if (inpAwalT2 && !inpAwalT2.value.trim()) kurang.push(label + ': saldo akhir BKU Tahap 1 belum diisi');
     const blokArr = Array.from(sec.querySelectorAll('.blok-bukti'));
     if (!blokArr.length) kurang.push(label + ': formulir BKU belum dibuat (klik Buat Formulir)');
     const daftar = [];
@@ -601,28 +687,54 @@ $('btnKirim').addEventListener('click', async () => {
     $('pesan').textContent = 'Belum lengkap — ' + kurang.slice(0, 6).join('; ') + (kurang.length > 6 ? '; dan ' + (kurang.length - 6) + ' lainnya.' : '.');
     return;
   }
+  // Sinkronisasi saldo: saldo awal + nilai salur - total belanja HARUS sama dengan saldo akhir BKU.
+  const tidakSinkron = [];
+  for (const sec of sections) {
+    const r = hitungSeksi(sec);
+    if (r.selisih !== 0) {
+      tidakSinkron.push(sec.getAttribute('data-tahap') + ': saldo akhir hasil hitungan ' + formatRp(r.akhir) +
+        ' tidak sama dengan Saldo Akhir BKU ' + formatRp(r.saldoBKU || 0) + ' (selisih ' + formatRp(r.selisih || 0) + ')');
+    }
+  }
+  if (tidakSinkron.length) {
+    $('pesan').textContent = 'Data belum sinkron, belum bisa dikirim — ' + tidakSinkron.join('; ') +
+      '. Periksa kembali nilai belanja pada nomor BKU atau saldo akhir BKU-nya sampai selisihnya 0.';
+    return;
+  }
   if (!confirm('Selesai pengisian? Pastikan semua nomor BKU untuk ' + sumber + ' sudah terisi lengkap. Data akan dikirim ke Dinas Pendidikan Kabupaten Deli Serdang dan nama sekolah Anda akan tercatat dalam daftar sekolah yang sudah mengirim data.')) return;
   $('btnKirim').disabled = true;
-  $('btnKirim').textContent = 'Mengirim...';
+  $('btnKirim').textContent = 'Menggabungkan dokumen menjadi PDF...';
   try {
     const tahapData = [];
     const semuaBukti = [];
     for (const g of grupData) {
-      const daftarBukti = [];
+      // Kelompokkan blok-blok dengan nomor BKU yang sama menjadi SATU bukti:
+      // nilai dijumlahkan, rincian digabung, dokumen disatukan dalam satu PDF.
+      const peta = new Map();
+      const urutan = [];
       for (const d of g.daftar) {
-        const dokumen = [];
-        for (const inp of d.slot) {
-          const f = inp.files[0];
-          dokumen.push({ jenis: inp.getAttribute('data-jenis'), fileName: f.name,
-            fileMime: f.type || 'application/octet-stream', fileBase64: await fileKeBase64(f), _file: f });
+        const kunci = kunciNomor(d.nomor);
+        if (!peta.has(kunci)) {
+          peta.set(kunci, { nomorBukti: d.nomor.trim(), tanggal: [], kode: [], kategori: [], jenis: [], pajak: [], uraian: [], nilai: 0, fileList: [] });
+          urutan.push(peta.get(kunci));
         }
-        for (const inp of (d.slotPajak || [])) {
-          const f = inp.files[0];
-          dokumen.push({ jenis: inp.getAttribute('data-jenis'), fileName: f.name,
-            fileMime: f.type || 'application/octet-stream', fileBase64: await fileKeBase64(f), _file: f });
-        }
-        const bukti = { nomorBukti: d.nomor, tanggal: d.tanggal, tahap: g.label, kodeRekening: d.kat.kode,
-          kategori: d.kat.nama, jenisBelanja: d.jenis, pajak: d.pajak, uraian: d.uraian, nilai: d.nilai, dokumen: dokumen };
+        const gb = peta.get(kunci);
+        pushUnik(gb.tanggal, d.tanggal); pushUnik(gb.kode, d.kat.kode); pushUnik(gb.kategori, d.kat.nama);
+        pushUnik(gb.jenis, d.jenis); pushUnik(gb.uraian, d.uraian);
+        String(d.pajak || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => pushUnik(gb.pajak, x));
+        gb.nilai += d.nilai;
+        for (const inp of d.slot) gb.fileList.push({ jenis: inp.getAttribute('data-jenis'), file: inp.files[0] });
+        for (const inp of (d.slotPajak || [])) gb.fileList.push({ jenis: inp.getAttribute('data-jenis'), file: inp.files[0] });
+      }
+      const daftarBukti = [];
+      for (const gb of urutan) {
+        const gab = await gabungDokumenKePdf(gb.fileList, gb.nomorBukti);
+        const pajakNyata = gb.pajak.filter(x => x !== '-');
+        const bukti = { nomorBukti: gb.nomorBukti, tanggal: gb.tanggal.join('; '), tahap: g.label,
+          kodeRekening: gb.kode.join('; '), kategori: gb.kategori.join('; '), jenisBelanja: gb.jenis.join('; '),
+          pajak: pajakNyata.length ? pajakNyata.join(', ') : '-', uraian: gb.uraian.join('; '), nilai: gb.nilai,
+          dokumen: [{ jenis: 'Dokumen Gabungan', fileName: gab.fileName, fileMime: 'application/pdf', fileBase64: gab.fileBase64 }],
+          jumlahDokumenAsli: gb.fileList.length, daftarDokumen: gb.fileList.map(x => x.jenis), _fileGabungan: gab.file };
         daftarBukti.push(bukti);
         semuaBukti.push(bukti);
       }
@@ -631,17 +743,18 @@ $('btnKirim').addEventListener('click', async () => {
         bku: g.bkuFile ? { fileName: g.bkuFile.name, fileMime: g.bkuFile.type || 'application/octet-stream', fileBase64: await fileKeBase64(g.bkuFile) } : null,
         daftarBukti: daftarBukti.map(b => ({ nomorBukti: b.nomorBukti, tanggal: b.tanggal,
           kodeRekening: b.kodeRekening, kategori: b.kategori, jenisBelanja: b.jenisBelanja, pajak: b.pajak,
-          uraian: b.uraian, nilai: b.nilai,
-          dokumen: b.dokumen.map(x => ({ jenis: x.jenis, fileName: x.fileName, fileMime: x.fileMime, fileBase64: x.fileBase64 })) })) });
+          uraian: b.uraian, nilai: b.nilai, jumlahDokumenAsli: b.jumlahDokumenAsli, daftarDokumen: b.daftarDokumen,
+          dokumen: b.dokumen })) });
     }
     const payload = { npsn: sekolah[0], kecamatan: sekolah[1], jenjang: sekolah[2], nama: sekolah[3],
       status: sekolah[4], sumber: sumber, saldoAwal: saldoAwal,
       salurR1: sekolah[6], salurR2: sekolah[7], salurK: sekolah[8], tahapData: tahapData };
+    $('btnKirim').textContent = 'Mengirim...';
     const terkirim = await kirimKeDinas(payload);
     const waktu = new Date().toLocaleString('id-ID');
     for (const b of semuaBukti) {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      for (const x of b.dokumen) { try { await idbPut(id + '|' + x.jenis, x._file); } catch (e) {} }
+      if (b._fileGabungan) { try { await idbPut(id + '|Dokumen Gabungan', b._fileGabungan); } catch (e) {} }
       data = data.filter(r => !(r.npsn === sekolah[0] && r.nomorBukti === b.nomorBukti && (r.sumber || 'Reguler') === sumber));
       data.push({ id: id, waktu: waktu, npsn: sekolah[0], nama: sekolah[3], sumber: sumber, tahap: b.tahap, nomorBukti: b.nomorBukti,
         tanggal: b.tanggal, kodeRekening: b.kodeRekening, kategori: b.kategori, jenisBelanja: b.jenisBelanja,
@@ -649,9 +762,9 @@ $('btnKirim').addEventListener('click', async () => {
     }
     localStorage.setItem(KUNCI, JSON.stringify(data));
     tampilkanRiwayat();
-    const jmlDok = semuaBukti.reduce((a, b) => a + b.dokumen.length, 0);
+    const jmlDok = semuaBukti.reduce((a, b) => a + (b.jumlahDokumenAsli || 0), 0);
     $('pesan').textContent = terkirim
-      ? 'Berhasil terkirim: ' + semuaBukti.length + ' nomor bukti ' + sumber + ' dengan total ' + jmlDok + ' dokumen untuk ' + sekolah[3] + '.'
+      ? 'Berhasil terkirim: ' + semuaBukti.length + ' nomor bukti ' + sumber + ' — ' + jmlDok + ' dokumen digabung menjadi ' + semuaBukti.length + ' file PDF untuk ' + sekolah[3] + '.'
       : 'Data tersimpan di perangkat ini, tetapi belum terkirim ke dinas. Periksa jaringan internet lalu kirim ulang.';
     if (terkirim) {
       $('wadahBukti').innerHTML = '';
@@ -663,6 +776,8 @@ $('btnKirim').addEventListener('click', async () => {
       $('grupMode').style.display = 'none';
       muatDaftarTerkirim();
     }
+  } catch (e) {
+    $('pesan').textContent = 'Gagal menyiapkan data: ' + (e && e.message ? e.message : e);
   } finally {
     $('btnKirim').disabled = false;
     $('btnKirim').textContent = 'Selesai Pengisian — Kirim Data';
