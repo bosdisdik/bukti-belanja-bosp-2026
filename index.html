@@ -269,20 +269,15 @@ function aturSumberUntukSekolah() {
   $('ketKinerja').textContent = bisaKinerja ? '' : '(sekolah ini tidak menerima BOSP Kinerja)';
 }
 
-function seksiHTML(label, sendiri) {
+function seksiHTML(label) {
   const s = sekolahAktif;
   const kunci = label === 'Kinerja' ? 'K' : (label === 'Tahap 1' ? 'T1' : 'T2');
   const salur = kunci === 'T1' ? s[6] : kunci === 'T2' ? s[7] : s[8];
   const namaTahap = label === 'Kinerja' ? 'BOSP Kinerja' : label;
   const catatanRekoran = kunci === 'T1' ? ' Cek rekening koran per 30 Juni.' : (kunci === 'T2' ? ' Cek rekening koran per 31 Desember.' : '');
-  const kolomAwalT2 = (sendiri && kunci === 'T2')
-    ? '<label>Saldo Akhir pada BKU Tahap 1 (Rp) *</label><input class="f-saldo-awal-t2" type="text" inputmode="numeric" placeholder="Contoh: 40.000.000">' +
-      '<div class="hint">Karena Tahap 1 diisi terpisah, saldo awal Tahap 2 adalah saldo akhir Tahap 1. Tulis persis saldo akhir yang tertera pada BKU Tahap 1 — cek rekening koran per 30 Juni.</div>'
-    : '';
   return '<div class="seksi-tahap" data-tahap="' + label + '" data-kunci="' + kunci + '" data-salur="' + salur + '" style="border:1.5px solid #16a34a;border-radius:10px;padding:14px;margin-top:16px;background:rgba(240,253,244,.5)">' +
     '<h2 style="margin-top:0;color:#166534">' + (label === 'Kinerja' ? 'BOSP KINERJA' : label.toUpperCase()) + '</h2>' +
     '<div class="hint">Nilai Salur ' + namaTahap + ': <b>' + formatRp(salur) + '</b> — dari data penyaluran BOSP 2026, terkunci.</div>' +
-    kolomAwalT2 +
     '<label>Upload Rekening Koran ' + namaTahap + ' *</label><input type="file" class="f-rk" accept="application/pdf,image/*">' +
     '<label>Upload BKU ' + namaTahap + ' dari BOS Mesra Bertuah *</label><input type="file" class="f-bku" accept="application/pdf,image/*">' +
     '<label>Saldo Akhir pada BKU ' + namaTahap + ' (Rp) *</label><input class="f-saldo-akhir" type="text" inputmode="numeric" placeholder="Contoh: 12.500.000">' +
@@ -321,7 +316,7 @@ function susunTahap() {
     const mode = modeDipilih();
     const daftar = mode === '1' ? ['Tahap 1'] : mode === '2' ? ['Tahap 2'] : mode === '12' ? ['Tahap 1', 'Tahap 2'] : [];
     $('wadahBukti').innerHTML = daftar.length
-      ? daftar.map(l => seksiHTML(l, mode === '2')).join('')
+      ? daftar.map(seksiHTML).join('')
       : '<div class="hint">Pilih dulu tahap yang akan diisi.</div>';
   } else {
     $('grupSaldo').style.display = 'none';
@@ -341,45 +336,34 @@ function totalNilaiSeksi(sec) {
 function saldoAwalVal() {
   return sumberDipilih() === 'Reguler' && sekolahAktif ? (Number(sekolahAktif[9]) || 0) : 0;
 }
-function hitungSeksi(sec) {
-  const s = sekolahAktif;
-  const kunci = sec.getAttribute('data-kunci');
-  const salur = Number(sec.getAttribute('data-salur')) || 0;
-  let mulai, perkiraan = false;
-  if (kunci === 'T1') {
-    mulai = saldoAwalVal() + salur;
-  } else if (kunci === 'K') {
-    mulai = salur;
-  } else {
-    const secT1 = document.querySelector('.seksi-tahap[data-kunci="T1"]');
-    if (secT1) {
-      mulai = saldoAwalVal() + s[6] - totalNilaiSeksi(secT1) + salur;
-    } else {
-      const inpAwal = sec.querySelector('.f-saldo-awal-t2');
-      if (inpAwal && inpAwal.value.trim() !== '') {
-        mulai = angkaDari(inpAwal) + salur;
-      } else {
-        mulai = saldoAwalVal() + s[6] + salur;
-        perkiraan = true;
-      }
-    }
-  }
-  const total = totalNilaiSeksi(sec);
-  const akhir = mulai - total;
-  const inpAkhir = sec.querySelector('.f-saldo-akhir');
-  const saldoBKU = inpAkhir && inpAkhir.value.trim() !== '' ? angkaDari(inpAkhir) : null;
-  return { kunci: kunci, salur: salur, mulai: mulai, total: total, akhir: akhir,
-    saldoBKU: saldoBKU, selisih: saldoBKU === null ? null : akhir - saldoBKU, perkiraan: perkiraan };
-}
 function hitungSaldo() {
   if (!sekolahAktif) return;
+  const s = sekolahAktif;
   document.querySelectorAll('.seksi-tahap').forEach(sec => {
-    const r = hitungSeksi(sec);
-    const catatan = r.perkiraan ? ' (perkiraan — isi dulu Saldo Akhir pada BKU Tahap 1 di atas agar hitungan Tahap 2 tersambung)' : '';
-    let teks = 'Total belanja: ' + formatRp(r.total) + ' • Saldo akhir hasil input: ' + formatRp(r.akhir) + catatan;
-    if (r.saldoBKU !== null) {
-      teks += ' • Saldo akhir BKU: ' + formatRp(r.saldoBKU) + ' • Selisih: ' + formatRp(r.selisih) +
-        (r.selisih === 0 ? ' (cocok — sinkron)' : ' (belum cocok — data belum bisa dikirim sebelum selisihnya 0)');
+    const kunci = sec.getAttribute('data-kunci');
+    const salur = Number(sec.getAttribute('data-salur')) || 0;
+    let mulai, catatan = '';
+    if (kunci === 'T1') {
+      mulai = saldoAwalVal() + salur;
+    } else if (kunci === 'K') {
+      mulai = salur;
+    } else {
+      const secT1 = document.querySelector('.seksi-tahap[data-kunci="T1"]');
+      if (secT1) {
+        mulai = hitungAkhir(saldoAwalVal() + s[6], [totalNilaiSeksi(secT1)]) + salur;
+      } else {
+        mulai = saldoAwalVal() + s[6] + salur;
+        catatan = ' (perkiraan dari saldo awal + salur Tahap 1 + Tahap 2; dinas menghitung ulang dari seluruh data yang masuk)';
+      }
+    }
+    const total = totalNilaiSeksi(sec);
+    const akhir = hitungAkhir(mulai, [total]);
+    const inpAkhir = sec.querySelector('.f-saldo-akhir');
+    const saldoBKU = inpAkhir && inpAkhir.value.trim() !== '' ? angkaDari(inpAkhir) : null;
+    let teks = 'Total belanja: ' + formatRp(total) + ' • Saldo akhir hasil input: ' + formatRp(akhir) + catatan;
+    if (saldoBKU !== null) {
+      const sel = akhir - saldoBKU;
+      teks += ' • Saldo akhir BKU: ' + formatRp(saldoBKU) + ' • Selisih: ' + formatRp(sel) + (sel === 0 ? ' (cocok)' : ' (belum cocok — periksa kembali isian BKU)');
     }
     const ring = sec.querySelector('.ringkasan-tahap');
     if (ring) ring.textContent = teks;
@@ -498,7 +482,7 @@ $('wadahBukti').addEventListener('change', e => {
 
 // Format titik ribuan otomatis pada kolom nilai belanja dan saldo akhir BKU
 $('wadahBukti').addEventListener('input', e => {
-  if (e.target.classList.contains('f-nilai') || e.target.classList.contains('f-saldo-akhir') || e.target.classList.contains('f-saldo-awal-t2')) {
+  if (e.target.classList.contains('f-nilai') || e.target.classList.contains('f-saldo-akhir')) {
     const angka = e.target.value.replace(/\D/g, '');
     e.target.value = angka ? Number(angka).toLocaleString('id-ID') : '';
     hitungSaldo();
@@ -579,8 +563,6 @@ $('btnKirim').addEventListener('click', async () => {
     if (!bkuInp.files || !bkuInp.files[0]) kurang.push(label + ': BKU Mesra Bertuah belum diunggah');
     const inpAkhir = sec.querySelector('.f-saldo-akhir');
     if (!inpAkhir.value.trim()) kurang.push(label + ': saldo akhir BKU belum diisi');
-    const inpAwalT2 = sec.querySelector('.f-saldo-awal-t2');
-    if (inpAwalT2 && !inpAwalT2.value.trim()) kurang.push(label + ': saldo akhir BKU Tahap 1 belum diisi');
     const blokArr = Array.from(sec.querySelectorAll('.blok-bukti'));
     if (!blokArr.length) kurang.push(label + ': formulir BKU belum dibuat (klik Buat Formulir)');
     const daftar = [];
@@ -617,20 +599,6 @@ $('btnKirim').addEventListener('click', async () => {
   }
   if (kurang.length) {
     $('pesan').textContent = 'Belum lengkap — ' + kurang.slice(0, 6).join('; ') + (kurang.length > 6 ? '; dan ' + (kurang.length - 6) + ' lainnya.' : '.');
-    return;
-  }
-  // Sinkronisasi saldo: saldo awal + nilai salur - total belanja HARUS sama dengan saldo akhir BKU.
-  const tidakSinkron = [];
-  for (const sec of sections) {
-    const r = hitungSeksi(sec);
-    if (r.selisih !== 0) {
-      tidakSinkron.push(sec.getAttribute('data-tahap') + ': saldo akhir hasil hitungan ' + formatRp(r.akhir) +
-        ' tidak sama dengan Saldo Akhir BKU ' + formatRp(r.saldoBKU || 0) + ' (selisih ' + formatRp(r.selisih || 0) + ')');
-    }
-  }
-  if (tidakSinkron.length) {
-    $('pesan').textContent = 'Data belum sinkron, belum bisa dikirim — ' + tidakSinkron.join('; ') +
-      '. Periksa kembali nilai belanja pada nomor BKU atau saldo akhir BKU-nya sampai selisihnya 0.';
     return;
   }
   if (!confirm('Selesai pengisian? Pastikan semua nomor BKU untuk ' + sumber + ' sudah terisi lengkap. Data akan dikirim ke Dinas Pendidikan Kabupaten Deli Serdang dan nama sekolah Anda akan tercatat dalam daftar sekolah yang sudah mengirim data.')) return;
