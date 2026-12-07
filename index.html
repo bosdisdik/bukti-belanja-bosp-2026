@@ -167,11 +167,12 @@ const DB_SEKOLAH = [["70024569", "KEC. BANGUN PURBA", "SD", "SD IT KHOIRUL ILMI"
 // ===== KATEGORI KODE REKENING DAN DOKUMEN WAJIBNYA =====
 const DOK_BARANG = ['Surat Pemesanan', 'BAST / Surat Pengantar Barang', 'Bon Faktur', 'Kwitansi', 'Bukti Pengeluaran Sekolah', 'Foto Barang'];
 const DOK_MODAL = ['Surat Pemesanan', 'BAST / Surat Pengantar Barang', 'Bon Faktur', 'Kwitansi', 'Bukti Pengeluaran Sekolah', 'Foto Barang/Aset'];
+const DOK_PERJALANAN = ['Surat Tugas / SPPD', 'Tiket / Bukti Transportasi', 'Tanda Terima Biaya Perjalanan Dinas', 'Bukti Pengeluaran Sekolah', 'Laporan Perjalanan Dinas'];
 const KATEGORI = {
   '5.1.2.1':        { kode: '5.1.2.1', nama: 'Belanja Barang', dokumen: DOK_BARANG },
   '5.1.2.2':        { kode: '5.1.2.2', nama: 'Belanja Jasa', dokumen: ['SK / Surat Tugas', 'Tanda Terima', 'Bukti TF', 'Bukti Pengeluaran Sekolah'] },
   '5.1.2.2-TAGIHAN':{ kode: '5.1.2.2', nama: 'Belanja Jasa — Tagihan Listrik/Air/Wifi/Internet', dokumen: ['Slip Tagihan', 'Bukti Transfer PLN/PDAM/Wifi', 'Bukti Pengeluaran Sekolah'] },
-  '5.1.2.3':        { kode: '5.1.2.3', nama: 'Belanja Pemeliharaan', dokumen: DOK_BARANG },
+  '5.1.2.3':        { kode: '5.1.2.3', nama: 'Belanja Perjalanan Dinas', dokumen: DOK_PERJALANAN },
   '5.2.2':          { kode: '5.2.2', nama: 'Belanja Modal Peralatan dan Mesin', dokumen: DOK_MODAL },
   '5.2.5':          { kode: '5.2.5', nama: 'Belanja Modal Aset Tetap Lainnya', dokumen: DOK_MODAL }
 };
@@ -179,7 +180,7 @@ const OPSI_KODE = '<option value="">— Pilih Kode Rekening —</option>' +
   '<option value="5.1.2.1">5.1.2.1 — Belanja Barang</option>' +
   '<option value="5.1.2.2">5.1.2.2 — Belanja Jasa</option>' +
   '<option value="5.1.2.2-TAGIHAN">5.1.2.2 — Belanja Jasa (Tagihan Listrik/Air/Wifi/Internet)</option>' +
-  '<option value="5.1.2.3">5.1.2.3 — Belanja Pemeliharaan</option>' +
+  '<option value="5.1.2.3">5.1.2.3 — Belanja Perjalanan Dinas</option>' +
   '<option value="5.2.2">5.2.2 — Belanja Modal Peralatan dan Mesin</option>' +
   '<option value="5.2.5">5.2.5 — Belanja Modal Aset Tetap Lainnya</option>';
 
@@ -273,13 +274,14 @@ function seksiHTML(label) {
   const kunci = label === 'Kinerja' ? 'K' : (label === 'Tahap 1' ? 'T1' : 'T2');
   const salur = kunci === 'T1' ? s[6] : kunci === 'T2' ? s[7] : s[8];
   const namaTahap = label === 'Kinerja' ? 'BOSP Kinerja' : label;
+  const catatanRekoran = kunci === 'T1' ? ' Cek rekening koran per 30 Juni.' : (kunci === 'T2' ? ' Cek rekening koran per 31 Desember.' : '');
   return '<div class="seksi-tahap" data-tahap="' + label + '" data-kunci="' + kunci + '" data-salur="' + salur + '" style="border:1.5px solid #16a34a;border-radius:10px;padding:14px;margin-top:16px;background:rgba(240,253,244,.5)">' +
     '<h2 style="margin-top:0;color:#166534">' + (label === 'Kinerja' ? 'BOSP KINERJA' : label.toUpperCase()) + '</h2>' +
     '<div class="hint">Nilai Salur ' + namaTahap + ': <b>' + formatRp(salur) + '</b> — dari data penyaluran BOSP 2026, terkunci.</div>' +
     '<label>Upload Rekening Koran ' + namaTahap + ' *</label><input type="file" class="f-rk" accept="application/pdf,image/*">' +
     '<label>Upload BKU ' + namaTahap + ' dari BOS Mesra Bertuah *</label><input type="file" class="f-bku" accept="application/pdf,image/*">' +
     '<label>Saldo Akhir pada BKU ' + namaTahap + ' (Rp) *</label><input class="f-saldo-akhir" type="text" inputmode="numeric" placeholder="Contoh: 12.500.000">' +
-    '<div class="hint">Tulis persis saldo akhir yang tertera pada BKU Mesra Bertuah yang diunggah — akan dibandingkan dengan saldo akhir hasil hitungan dari isian nomor BKU di bawah.</div>' +
+    '<div class="hint">Tulis persis saldo akhir yang tertera pada BKU Mesra Bertuah yang diunggah — akan dibandingkan dengan saldo akhir hasil hitungan dari isian nomor BKU di bawah.' + catatanRekoran + '</div>' +
     '<label>Jumlah Nomor BKU — ' + namaTahap + ' *</label><input class="f-jumlah" type="number" min="1" max="50" placeholder="Contoh: 10">' +
     '<div class="ringkasan-tahap" style="margin-top:10px;font-weight:600;color:#14532d"></div>' +
     '<div class="wadah-blok"></div></div>';
